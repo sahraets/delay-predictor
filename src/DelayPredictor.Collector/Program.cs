@@ -7,6 +7,8 @@ builder.Services.AddHttpClient<EnturClient>(client =>
     client.DefaultRequestHeaders.Add("ET-Client-Name", builder.Configuration["Entur:ClientName"]);
 });
 
+builder.Services.AddSingleton(new DelayStore(builder.Configuration.GetConnectionString("Delays")!));
+
 builder.Services.AddHostedService<Worker>();
 
 var host = builder.Build();

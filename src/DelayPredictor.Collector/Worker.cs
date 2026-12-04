@@ -2,28 +2,41 @@ namespace DelayPredictor.Collector;
 
 public class Worker(
     EnturClient entur,
-    ILogger<Worker> logger,
-    IHostApplicationLifetime lifetime) : BackgroundService
+    DelayStore store,
+    IConfiguration config,
+    IHostApplicationLifetime lifetime,
+    ILogger<Worker> logger) : BackgroundService
 {
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        logger.LogInformation("Fetching Skyss data from Entur...");
-        var xml = await entur.GetEstimatedTimetableXmlAsync(stoppingToken);
+        store.EnsureCreated();
 
-        var folder = Path.Combine("data", "raw");
-        Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, $"sky-{DateTime.Now:yyyyMMdd-HHmmss}.xml");
-        await File.WriteAllTextAsync(path, xml, stoppingToken);
+        var runFor = TimeSpan.FromHours(config.GetValue("Collector:RunForHours", 3.0));
+        var stopAt = DateTimeOffset.Now + runFor;
+        logger.LogInformation("Collecting until {StopAt:HH:mm} (Ctrl+C to stop earlier)", stopAt);
 
-        logger.LogInformation("Saved {Length} characters to {Path}", xml.Length, Path.GetFullPath(path));
+        while (DateTimeOffset.Now < stopAt && !stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                var xml = await entur.GetEstimatedTimetableXmlAsync(stoppingToken);
+                var records = SiriEtParser.ParseRecordedCalls(xml);
+                var inserted = store.Save(records);
 
-        var records = SiriEtParser.ParseRecordedCalls(xml);
-        logger.LogInformation("Parsed {Count} delay records", records.Count);
+                logger.LogInformation("Fetched {Size} MB, parsed {Parsed} records, {Inserted} new",
+                    xml.Length / 1_000_000, records.Count, inserted);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Collection failed, will retry in {Interval}", Interval);
+            }
 
-        foreach (var r in records.Take(5))
-            logger.LogInformation("{Line} stop {Order}: aimed {Aimed:HH:mm:ss}, actual {Actual:HH:mm:ss}, delay {Delay}s",
-                r.LineRef, r.Order, r.AimedTime, r.ActualTime, r.DelaySeconds);
+            await Task.Delay(Interval, stoppingToken);
+        }
 
+        logger.LogInformation("Run time of {Hours} hours reached, stopping", runFor.TotalHours);
         lifetime.StopApplication();
     }
 }
