@@ -17,6 +17,13 @@ public class Worker(
 
         logger.LogInformation("Saved {Length} characters to {Path}", xml.Length, Path.GetFullPath(path));
 
+        var records = SiriEtParser.ParseRecordedCalls(xml);
+        logger.LogInformation("Parsed {Count} delay records", records.Count);
+
+        foreach (var r in records.Take(5))
+            logger.LogInformation("{Line} stop {Order}: aimed {Aimed:HH:mm:ss}, actual {Actual:HH:mm:ss}, delay {Delay}s",
+                r.LineRef, r.Order, r.AimedTime, r.ActualTime, r.DelaySeconds);
+
         lifetime.StopApplication();
     }
 }
