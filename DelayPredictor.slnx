@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/DelayPredictor.Api/DelayPredictor.Api.csproj" />
     <Project Path="src/DelayPredictor.Collector/DelayPredictor.Collector.csproj" />
   </Folder>
   <Folder Name="/tests/">
