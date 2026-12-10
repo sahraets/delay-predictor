@@ -26,8 +26,67 @@ public class DelayStore(string connectionString)
                 delay_seconds  INTEGER NOT NULL,
                 PRIMARY KEY (operating_date, trip_ref, stop_order)
             );
+
+            CREATE TABLE IF NOT EXISTS stops (
+                stop_ref       TEXT PRIMARY KEY,
+                name           TEXT NOT NULL,
+                stop_place_ref TEXT,
+                latitude       REAL NOT NULL,
+                longitude      REAL NOT NULL
+            );
             """;
         command.ExecuteNonQuery();
+    }
+
+    // Stop ids that appear in delays but have no name in the stops table yet.
+    public List<string> GetStopRefsWithoutName()
+    {
+        using var connection = new SqliteConnection(connectionString);
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT DISTINCT stop_ref FROM delays
+            WHERE stop_ref NOT IN (SELECT stop_ref FROM stops);
+            """;
+
+        var stopRefs = new List<string>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            stopRefs.Add(reader.GetString(0));
+
+        return stopRefs;
+    }
+
+    public void SaveStops(IEnumerable<StopInfo> stops)
+    {
+        using var connection = new SqliteConnection(connectionString);
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT OR REPLACE INTO stops (stop_ref, name, stop_place_ref, latitude, longitude)
+            VALUES ($ref, $name, $place, $lat, $lon);
+            """;
+
+        var stopRef = command.Parameters.Add("$ref", SqliteType.Text);
+        var name = command.Parameters.Add("$name", SqliteType.Text);
+        var place = command.Parameters.Add("$place", SqliteType.Text);
+        var lat = command.Parameters.Add("$lat", SqliteType.Real);
+        var lon = command.Parameters.Add("$lon", SqliteType.Real);
+
+        foreach (var s in stops)
+        {
+            stopRef.Value = s.StopRef;
+            name.Value = s.Name;
+            place.Value = (object?)s.StopPlaceRef ?? DBNull.Value;
+            lat.Value = s.Latitude;
+            lon.Value = s.Longitude;
+            command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
     }
 
     public int Save(IEnumerable<DelayRecord> records)
