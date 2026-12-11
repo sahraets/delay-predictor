@@ -14,6 +14,7 @@ public static class SiriEtParser
         foreach (var journey in doc.Descendants(Siri + "EstimatedVehicleJourney"))
         {
             var lineRef = journey.Element(Siri + "LineRef")?.Value;
+            var directionRef = journey.Element(Siri + "DirectionRef")?.Value;
             var frame = journey.Element(Siri + "FramedVehicleJourneyRef");
             var tripRef = frame?.Element(Siri + "DatedVehicleJourneyRef")?.Value;
             var date = frame?.Element(Siri + "DataFrameRef")?.Value;
@@ -34,6 +35,7 @@ public static class SiriEtParser
 
                 records.Add(new DelayRecord(
                     lineRef,
+                    directionRef,
                     tripRef,
                     DateOnly.Parse(date),
                     stopRef,

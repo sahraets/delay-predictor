@@ -29,6 +29,18 @@ public class SiriEtParserTests
     }
 
     [Fact]
+    public void Parses_direction_of_the_trip()
+    {
+        var xml = Siri(
+            Journey(direction: "Outbound", trip: "trip-a") +
+            Journey(direction: "Inbound", trip: "trip-b"));
+
+        var records = SiriEtParser.ParseRecordedCalls(xml);
+
+        Assert.Equal(["Outbound", "Inbound"], records.Select(r => r.DirectionRef));
+    }
+
+    [Fact]
     public void Delay_is_actual_minus_aimed_arrival()
     {
         var xml = Siri(Journey(recordedCalls: """
@@ -226,11 +238,13 @@ public class SiriEtParserTests
 
     private static string Journey(
         string line = "SKY:Line:3",
+        string direction = "Inbound",
         string trip = "SKY:ServiceJourney:3-123",
         string date = "2026-12-04",
         string recordedCalls = DefaultRecordedCall) => $"""
         <EstimatedVehicleJourney>
           <LineRef>{line}</LineRef>
+          <DirectionRef>{direction}</DirectionRef>
           <FramedVehicleJourneyRef>
             <DataFrameRef>{date}</DataFrameRef>
             <DatedVehicleJourneyRef>{trip}</DatedVehicleJourneyRef>
